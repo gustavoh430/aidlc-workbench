@@ -9,4 +9,5 @@ demo/
 
 # Pacotes e dependências
 *.vsix
+dist/
 node_modules/

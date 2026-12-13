@@ -854,7 +854,7 @@ flowchart LR
 | T09 | UI painel: Workflows, Editor, Seletor, Publicar | T03, T06, T07 | Criar workflow, publicar v2, nova demanda usa v2 |
 | T10 | UI painel: Catálogo, Marketplace, Criar item, Configurações, Migrar | T05, T09 | Roteiro de demo da configuração |
 | T11 | Testes integrados, acessibilidade, segurança | T08–T10 | Checklist executado ou lacunas registradas |
-| T12 | VSIX, README, evidências | T11 | VSIX instalável |
+| T12 | VSIX, README, evidências | T11 | VSIX instalável · Feito para a 0.4.0 (13/12/2026): `npm run package` gera `dist/aidlc-workbench-figma-0.4.0.vsix` sem dependências; instalação conferida numa pasta de extensões isolada |
 | T13 | PoC 0.4.0: interface fiel ao Figma (tokens, fontes empacotadas, ícones Lucide, componentes, abas da sidebar) em pasta separada, sem alterar a 0.3.1 | D02 | Feito (13/12/2026): telas conferidas na prévia; IDs `aidlcFig.*` |
 | T14 | Permissão por papel da fase (RN-86..91) no core, sidebar, chat e editor | T13 | Feito (13/12/2026): 14 testes, incluindo dois clones Git com PO e TL |
 | T15 | Clone gerenciado do repositório da squad (RN-92..95): pasta aberta livre, clone pelo `git` direto com login do VS Code só se faltar credencial, Git sem prompt, recuperação com edições guardadas, artefatos no workspace sob demanda | T14 | Feito (13/12/2026): 15 testes, incluindo clone, conflito com recuperação e clone danificado. Correção no mesmo dia: a API de clone do VS Code podia não responder, e o clone nunca era salvo; agora o `git` direto vem primeiro e há o canal "AI-DLC · Git" |

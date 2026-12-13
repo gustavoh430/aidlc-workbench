@@ -62,6 +62,14 @@ O GitHub Copilot é opcional: sem ele, o Discovery usa o questionário e os arte
   code --new-window --extensionDevelopmentPath="$(pwd)" --profile Ana ../demo/squad-pix-ana
   ```
   As pastas `squad-pix-bruno` e `squad-pix-ana` servem aqui só como "pasta aberta qualquer"; a extensão não as usa mais. Em cada janela, indique a pessoa em **Configurações e equipe → Quem é você**. Os commits do clone gerenciado usam a identidade Git global da máquina.
+- **Instalar como extensão (VSIX).** Gere o pacote e instale no VS Code. A geração não baixa nada: só usa o `zip` do sistema.
+  ```bash
+  npm run package
+  ```
+  ```bash
+  code --install-extension dist/aidlc-workbench-figma-0.4.0.vsix
+  ```
+  Ou, no VS Code: Extensões → menu `…` → **Install from VSIX…**. O pacote leva só `src/`, `media/`, `package.json` e o README; testes e prévia ficam de fora. Com a v1 instalada, desative uma das duas, porque o chat `@aidlc` tem o mesmo nome.
 - **Testes do núcleo e da integração com Git** (RN-xx):
   ```bash
   npm test
@@ -193,7 +201,7 @@ media/
   fonts/            IBM Plex Sans e JetBrains Mono (woff2) + licenças OFL
 test/               node:test (core.test.js; git.test.js: remoto local e dois clones, Bruno TL e Ana PO;
                     managed.test.js: clone gerenciado, conflito com recuperação e clone danificado)
-dev/                servidor de prévia (serve media/ e media/fonts/)
+dev/                servidor de prévia (serve media/ e media/fonts/) e build-vsix.js (npm run package)
 ```
 
 As webviews usam CSP estrita com nonce e não usam innerHTML. As fontes são carregadas da própria extensão (`font-src` do webview), sem CDN.
@@ -207,7 +215,6 @@ As webviews usam CSP estrita com nonce e não usam innerHTML. As fontes são car
 - **Migração de estado v1 → v2 (RN-69).** Um estado de outra versão é tratado como inválido, e o usuário escolhe entre restaurar o exemplo e exportar o estado bruto.
 - **Reordenação.** Arrastar e soltar existe só para mover fases entre estágios. Estágios e fases são reordenados por botões, o que atende a WCAG 2.5.7.
 - **Template do artefato.** Não é editável na tela; a extensão usa o template padrão.
-- **VSIX.** O pacote ainda não foi gerado (tarefa T12).
 - **Clone gerenciado no VS Code real.** Testado com Git de verdade nos testes automáticos e na prévia, e com o repositório real da squad pelo `git` direto. O caminho de reserva, o login do GitHub pelo VS Code quando falta credencial, ainda não foi validado.
 - **Uma squad por máquina.** A extensão conhece um repositório de artefatos por perfil do VS Code. Ela também não liga a demanda ao repositório ou à branch do código.
 - **Commits diretos.** Cada ação vira um commit direto na branch atual; não há PR nem revisão de código das decisões.

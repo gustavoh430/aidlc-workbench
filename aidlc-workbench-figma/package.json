@@ -189,7 +189,8 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "preview": "node dev/preview-server.js"
+    "preview": "node dev/preview-server.js",
+    "package": "node dev/build-vsix.js"
   },
   "extensionDependencies": []
 }
