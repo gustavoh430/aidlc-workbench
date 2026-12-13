@@ -1,0 +1,195 @@
+{
+  "name": "aidlc-workbench-figma",
+  "displayName": "AI-DLC Workbench v2 · design Figma (PoC)",
+  "description": "Versão da PoC com a interface seguindo estritamente o design system do Figma (tokens, tipografia, componentes e ícones). AI-DLC com workflow configurável. Estado e artefatos versionados no repositório Git da squad; discovery conversacional com o PO via chat @aidlc (Copilot).",
+  "version": "0.4.0",
+  "publisher": "aidlc-local",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "AI",
+    "Chat"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aidlcFig",
+          "title": "AI-DLC v2 · Figma",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "aidlcFig": [
+        {
+          "id": "aidlcFig.sidebar",
+          "name": "Workbench",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aidlcFig.openPanel",
+        "title": "Abrir painel de configuração",
+        "category": "AI-DLC v2 · Figma"
+      },
+      {
+        "command": "aidlcFig.openWorkflows",
+        "title": "Workflows",
+        "category": "AI-DLC v2 · Figma"
+      },
+      {
+        "command": "aidlcFig.openCatalog",
+        "title": "Catálogo de agentes e skills",
+        "category": "AI-DLC v2 · Figma"
+      },
+      {
+        "command": "aidlcFig.openMarketplace",
+        "title": "Marketplace (simulado)",
+        "category": "AI-DLC v2 · Figma"
+      },
+      {
+        "command": "aidlcFig.openSettings",
+        "title": "Configurações da squad",
+        "category": "AI-DLC v2 · Figma"
+      },
+      {
+        "command": "aidlcFig.showTeamsLog",
+        "title": "Mostrar canal Teams (simulado)",
+        "category": "AI-DLC v2 · Figma"
+      },
+      {
+        "command": "aidlcFig.reset",
+        "title": "Restaurar exemplo (volta ao primeiro uso)",
+        "category": "AI-DLC v2 · Figma"
+      },
+      {
+        "command": "aidlcFig.exportState",
+        "title": "Exportar estado bruto (documento não salvo)",
+        "category": "AI-DLC v2 · Figma"
+      },
+      {
+        "command": "aidlcFig.syncNow",
+        "title": "Sincronizar com o repositório agora",
+        "category": "AI-DLC v2 · Figma",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "aidlcFig.publishArtifact",
+        "title": "Publicar nova versão do artefato",
+        "category": "AI-DLC v2 · Figma",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "aidlcFig.releaseLock",
+        "title": "Liberar trava do artefato",
+        "category": "AI-DLC v2 · Figma",
+        "icon": "$(unlock)"
+      },
+      {
+        "command": "aidlcFig.openChat",
+        "title": "Abrir chat @aidlc",
+        "category": "AI-DLC v2 · Figma",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "aidlcFig.connectRepo",
+        "title": "Clonar e conectar o repositório da squad",
+        "category": "AI-DLC v2 · Figma",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "aidlcFig.addArtifactsToWorkspace",
+        "title": "Adicionar artefatos ao workspace (Copilot Agent e busca)",
+        "category": "AI-DLC v2 · Figma",
+        "icon": "$(root-folder)"
+      },
+      {
+        "command": "aidlcFig.openConfigFolder",
+        "title": "Abrir pasta de configuração numa nova janela",
+        "category": "AI-DLC v2 · Figma",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "aidlcFig.recloneRepo",
+        "title": "Clonar de novo o repositório da squad",
+        "category": "AI-DLC v2 · Figma",
+        "icon": "$(repo-clone)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "aidlcFig.publishArtifact",
+          "when": "resourcePath =~ /[\\\\/]\\.aidlc[\\\\/]demands[\\\\/].+[\\\\/]artefatos[\\\\/]/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aidlcFig.releaseLock",
+          "when": "resourcePath =~ /[\\\\/]\\.aidlc[\\\\/]demands[\\\\/].+[\\\\/]artefatos[\\\\/]/",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "aidlcFig.publishArtifact",
+          "when": "resourcePath =~ /[\\\\/]\\.aidlc[\\\\/]demands[\\\\/].+[\\\\/]artefatos[\\\\/]/"
+        },
+        {
+          "command": "aidlcFig.releaseLock",
+          "when": "resourcePath =~ /[\\\\/]\\.aidlc[\\\\/]demands[\\\\/].+[\\\\/]artefatos[\\\\/]/"
+        }
+      ]
+    },
+    "chatParticipants": [
+      {
+        "id": "aidlcFig.chat",
+        "name": "aidlc",
+        "fullName": "AI-DLC Workbench",
+        "description": "Discovery com o PO, status das demandas e edição de artefatos",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "discovery",
+            "description": "Conversa guiada com o PO para completar o Discovery (ex.: /discovery PIX-201)"
+          },
+          {
+            "name": "status",
+            "description": "Status das demandas, travas e sincronização"
+          },
+          {
+            "name": "abrir",
+            "description": "Abre o artefato de uma fase no editor (ex.: /abrir PIX-200 quality)"
+          },
+          {
+            "name": "editar",
+            "description": "Altera um artefato com o Copilot, com trava (ex.: /editar PIX-200 incluir cenário de timeout)"
+          }
+        ]
+      }
+    ],
+    "configuration": {
+      "title": "AI-DLC Workbench v2 · Figma",
+      "properties": {
+        "aidlcFig.copilotGeneration": {
+          "type": "boolean",
+          "default": true,
+          "description": "Gerar o conteúdo dos artefatos com o modelo do Copilot (vscode.lm). Desligado ou indisponível: usa o template simulado."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "preview": "node dev/preview-server.js"
+  },
+  "extensionDependencies": []
+}

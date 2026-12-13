@@ -1,0 +1,9 @@
+{
+  "name": "AI-DLC Workbench — telas e fluxos (2.6)",
+  "id": "aidlc-workbench-v03-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma", "figjam"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] }
+}

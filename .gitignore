@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Configuração local do Claude Code (caminhos desta máquina)
+.claude/
+
+# Ambiente de demonstração: remoto bare e clones com .git próprio (recriáveis)
+demo/
+
+# Pacotes e dependências
+*.vsix
+node_modules/

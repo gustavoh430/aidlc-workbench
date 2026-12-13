@@ -1,0 +1,177 @@
+{
+  "name": "aidlc-workbench-v2",
+  "displayName": "AI-DLC Workbench v2 (PoC)",
+  "description": "AI-DLC com workflow configurável. Estado e artefatos versionados no repositório Git da squad; discovery conversacional com o PO via chat @aidlc (Copilot).",
+  "version": "0.3.1",
+  "publisher": "aidlc-local",
+  "license": "UNLICENSED",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "AI",
+    "Chat"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aidlcV2",
+          "title": "AI-DLC v2",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "aidlcV2": [
+        {
+          "id": "aidlcV2.sidebar",
+          "name": "Workbench",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aidlcV2.openPanel",
+        "title": "Abrir painel de configuração",
+        "category": "AI-DLC v2"
+      },
+      {
+        "command": "aidlcV2.openWorkflows",
+        "title": "Workflows",
+        "category": "AI-DLC v2"
+      },
+      {
+        "command": "aidlcV2.openCatalog",
+        "title": "Catálogo de agentes e skills",
+        "category": "AI-DLC v2"
+      },
+      {
+        "command": "aidlcV2.openMarketplace",
+        "title": "Marketplace (simulado)",
+        "category": "AI-DLC v2"
+      },
+      {
+        "command": "aidlcV2.openSettings",
+        "title": "Configurações da squad",
+        "category": "AI-DLC v2"
+      },
+      {
+        "command": "aidlcV2.showTeamsLog",
+        "title": "Mostrar canal Teams (simulado)",
+        "category": "AI-DLC v2"
+      },
+      {
+        "command": "aidlcV2.reset",
+        "title": "Restaurar exemplo (volta ao primeiro uso)",
+        "category": "AI-DLC v2"
+      },
+      {
+        "command": "aidlcV2.exportState",
+        "title": "Exportar estado bruto (documento não salvo)",
+        "category": "AI-DLC v2"
+      },
+      {
+        "command": "aidlcV2.syncNow",
+        "title": "Sincronizar com o repositório agora",
+        "category": "AI-DLC v2",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "aidlcV2.publishArtifact",
+        "title": "Publicar nova versão do artefato",
+        "category": "AI-DLC v2",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "aidlcV2.releaseLock",
+        "title": "Liberar trava do artefato",
+        "category": "AI-DLC v2",
+        "icon": "$(unlock)"
+      },
+      {
+        "command": "aidlcV2.openChat",
+        "title": "Abrir chat @aidlc",
+        "category": "AI-DLC v2",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "aidlcV2.connectRepo",
+        "title": "Conectar ao repositório Git da squad",
+        "category": "AI-DLC v2",
+        "icon": "$(git-branch)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "aidlcV2.publishArtifact",
+          "when": "resourcePath =~ /[\\\\/]\\.aidlc[\\\\/]demands[\\\\/].+[\\\\/]artefatos[\\\\/]/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aidlcV2.releaseLock",
+          "when": "resourcePath =~ /[\\\\/]\\.aidlc[\\\\/]demands[\\\\/].+[\\\\/]artefatos[\\\\/]/",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "aidlcV2.publishArtifact",
+          "when": "resourcePath =~ /[\\\\/]\\.aidlc[\\\\/]demands[\\\\/].+[\\\\/]artefatos[\\\\/]/"
+        },
+        {
+          "command": "aidlcV2.releaseLock",
+          "when": "resourcePath =~ /[\\\\/]\\.aidlc[\\\\/]demands[\\\\/].+[\\\\/]artefatos[\\\\/]/"
+        }
+      ]
+    },
+    "chatParticipants": [
+      {
+        "id": "aidlcV2.chat",
+        "name": "aidlc",
+        "fullName": "AI-DLC Workbench",
+        "description": "Discovery com o PO, status das demandas e edição de artefatos",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "discovery",
+            "description": "Conversa guiada com o PO para completar o Discovery (ex.: /discovery PIX-201)"
+          },
+          {
+            "name": "status",
+            "description": "Status das demandas, travas e sincronização"
+          },
+          {
+            "name": "abrir",
+            "description": "Abre o artefato de uma fase no editor (ex.: /abrir PIX-200 quality)"
+          },
+          {
+            "name": "editar",
+            "description": "Altera um artefato com o Copilot, com trava (ex.: /editar PIX-200 incluir cenário de timeout)"
+          }
+        ]
+      }
+    ],
+    "configuration": {
+      "title": "AI-DLC Workbench v2",
+      "properties": {
+        "aidlcV2.copilotGeneration": {
+          "type": "boolean",
+          "default": true,
+          "description": "Gerar o conteúdo dos artefatos com o modelo do Copilot (vscode.lm). Desligado ou indisponível: usa o template simulado."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "preview": "node dev/preview-server.js"
+  },
+  "extensionDependencies": []
+}
