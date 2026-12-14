@@ -1,0 +1,34 @@
+<idea-plugin>
+  <id>dev.aidlc.workbench</id>
+  <name>AI-DLC Workbench (PoC)</name>
+  <version>@VERSION@</version>
+  <vendor>aidlc-local</vendor>
+  <description><![CDATA[
+    PoC do AI-DLC Workbench no IntelliJ. Roda a mesma lógica da extensão v2 do VS Code (workflow configurável,
+    permissão por papel da fase, clone gerenciado do repositório da squad) num processo Node, com as telas no
+    navegador embutido. Requer Node.js 18 ou mais novo na máquina. Teams simulado; dados fictícios.
+  ]]></description>
+  <idea-version since-build="@SINCE@"/>
+  <depends>com.intellij.modules.platform</depends>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <applicationService serviceImplementation="dev.aidlc.workbench.NodeHost"/>
+    <toolWindow id="AI-DLC" anchor="right" icon="/icons/aidlc.svg" factoryClass="dev.aidlc.workbench.AidlcToolWindowFactory"/>
+    <fileEditorProvider implementation="dev.aidlc.workbench.PanelEditorProvider"/>
+    <statusBarWidgetFactory id="aidlc.status" implementation="dev.aidlc.workbench.StatusWidget$Factory" order="first"/>
+    <notificationGroup id="AI-DLC" displayType="BALLOON"/>
+    <postStartupActivity implementation="dev.aidlc.workbench.FirstRunActivity"/>
+  </extensions>
+
+  <applicationListeners>
+    <listener class="dev.aidlc.workbench.Listeners$Save" topic="com.intellij.openapi.fileEditor.FileDocumentManagerListener"/>
+    <listener class="dev.aidlc.workbench.Listeners$Actions" topic="com.intellij.openapi.actionSystem.ex.AnActionListener"/>
+  </applicationListeners>
+  <projectListeners>
+    <listener class="dev.aidlc.workbench.Listeners$Editors" topic="com.intellij.openapi.fileEditor.FileEditorManagerListener"/>
+  </projectListeners>
+
+  <actions>
+@ACTIONS@
+  </actions>
+</idea-plugin>

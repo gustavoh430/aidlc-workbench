@@ -1,0 +1,11 @@
+{
+  "name": "aidlc-workbench-intellij",
+  "version": "0.1.1",
+  "private": true,
+  "description": "PoC do AI-DLC Workbench como plugin do IntelliJ (roda a lógica da v2 num processo Node).",
+  "license": "UNLICENSED",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "node build.js"
+  }
+}
