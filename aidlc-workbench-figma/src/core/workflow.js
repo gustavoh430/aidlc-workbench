@@ -57,6 +57,12 @@ function validateWorkflow(stages, catalog, workspace) {
     else if (files.has(fn)) E('RN-13', `${label}: o arquivo "${fn}" já é usado por ${files.get(fn)}.`, L('fileName'));
     else files.set(fn, label);
     if (!s(p.artifact && p.artifact.title)) E('RN-13', `${label}: informe o título do artefato.`, L('artifactTitle'));
+    const tk = p.artifact && p.artifact.typeKey;
+    if (tk && tk !== '-') { // RN-100: tipo de artefato escolhido precisa existir no catálogo
+      const at = (catalog.artifactTypes || []).find((t) => t.key === tk);
+      if (!at) E('RN-100', `${label}: o tipo de artefato "${tk}" não está no catálogo.`, L('artifactType'));
+      else if (at.status === 'deprecated') W('RN-100', `${label}: o tipo de artefato ${at.name} está deprecated.`, L('artifactType'));
+    }
 
     const ex = roleById.get(p.executorRoleId);
     const ap = roleById.get(p.approverRoleId);
@@ -140,6 +146,7 @@ function sanitizeStages(input) {
           artifact: {
             fileName: str(p.artifact && p.artifact.fileName, 80), title: str(p.artifact && p.artifact.title, 120),
             template: str(p.artifact && p.artifact.template, 8000) || TEMPLATE,
+            typeKey: str(p.artifact && p.artifact.typeKey, 48),
           },
           approval: { required: true, minApprovals: 1 },
           optional: !!p.optional,
@@ -189,6 +196,7 @@ function diffStages(prev, next, catalog) {
     const ins = (x) => x.inputs.map((i) => `${i.phaseId}:${i.required}`).sort().join(',');
     if (ins(a) !== ins(b)) d.push('entradas alteradas');
     if (a.artifact.fileName !== b.artifact.fileName || a.artifact.title !== b.artifact.title) d.push(`artefato: ${b.artifact.fileName}`);
+    if ((a.artifact.typeKey || '') !== (b.artifact.typeKey || '')) d.push(`tipo de artefato: ${a.artifact.typeKey || 'automático'} → ${b.artifact.typeKey || 'automático'}`);
     if (a.optional !== b.optional) d.push(b.optional ? 'passou a ser opcional' : 'deixou de ser opcional');
     const cv = (x) => JSON.stringify(x.conversation || { enabled: false, questions: [] });
     if (cv(a) !== cv(b)) d.push((b.conversation && b.conversation.enabled) ? 'roteiro da conversa com o PO alterado' : 'deixou de ser conversacional');

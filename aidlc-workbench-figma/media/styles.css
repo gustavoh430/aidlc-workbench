@@ -319,3 +319,13 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .turn { display: flex; align-items: center; gap: 6px; padding-left: 34px; font-size: 11px; line-height: 16px; color: var(--fg-muted); }
 .turn.mine { color: var(--accent); font-weight: 500; }
 .btn:disabled[title] { cursor: help; }
+
+/* Instruções de agentes e skills (prompt enviado ao modelo) */
+textarea.instructions { min-height: 220px; font-size: 12px; line-height: 18px; resize: vertical; }
+details.instr { border: 1px solid var(--border); border-radius: var(--r6); padding: 6px 10px; }
+details.instr > summary { cursor: pointer; }
+details.instr > pre { white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; margin: 8px 0 0; color: var(--fg-muted); }
+.sections-pick details { border: 1px solid var(--border); border-radius: var(--r6); padding: 6px 10px; }
+.sections-pick summary { cursor: pointer; }
+.tag.muted { opacity: .7; }
+.tabs .tab { white-space: nowrap; }

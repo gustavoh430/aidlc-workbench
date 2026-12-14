@@ -1,75 +1,74 @@
 'use strict';
-// Uso do modelo do Copilot (vscode.lm): geração de artefatos e perguntas do discovery.
-// Sem Copilot (ou sem consentimento), tudo devolve null e a extensão segue com template/roteiro.
+// Acesso ao modelo de linguagem da máquina (GitHub Copilot via vscode.lm): usado pelo pipeline das fases e pelo chat.
 const vscode = require('vscode');
-const lc = require('./core/lifecycle');
 
-async function pickModel(preferred) {
-  if (preferred) return preferred;
+const JUSTIFICATION = 'O AI-DLC Workbench executa os agentes e skills da fase com o modelo do Copilot para gerar os artefatos.';
+
+function config() { return vscode.workspace.getConfiguration('aidlcFig'); }
+
+/** Pipeline real ligado? (configuração "aidlcFig.copilotGeneration"; padrão: sim). */
+function enabled() { return config().get('copilotGeneration') !== false; }
+
+/** Escolhe o modelo: a família pedida (agente ou configuração "aidlcFig.model"); senão o primeiro do Copilot. */
+async function pickModel(family) {
+  const want = family || config().get('model') || '';
   try {
+    if (want) {
+      const m = await vscode.lm.selectChatModels({ vendor: 'copilot', family: want });
+      if (m.length) return m[0];
+    }
     const models = await vscode.lm.selectChatModels({ vendor: 'copilot' });
     return models[0] || null;
   } catch (e) { return null; }
 }
 
-async function complete(model, prompt, token) {
+/** Traduz os erros do vscode.lm em mensagens que o usuário entende. */
+function explain(e) {
+  const code = e && (e.code || e.name || '');
+  const msg = (e && e.message) || String(e);
+  if (/NoPermissions/i.test(code) || /permission|consent/i.test(msg)) return 'o uso do Copilot por esta extensão não foi permitido. Rode a fase de novo e clique em "Permitir" no aviso do VS Code';
+  if (/Blocked/i.test(code) || /rate|quota|limit/i.test(msg)) return `o Copilot recusou o pedido (limite de uso ou bloqueio): ${msg}`;
+  if (/NotFound/i.test(code)) return 'o modelo escolhido não está disponível. Ajuste o modelo do agente ou "aidlcFig.model"';
+  if (/cancel/i.test(msg)) return 'cancelada';
+  return msg;
+}
+
+/** Envia as mensagens e acumula a resposta em streaming. Cancela por tempo ou a pedido. */
+async function stream(model, messages, onChars, isCanceled, timeoutMs) {
+  const cts = new vscode.CancellationTokenSource();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; cts.cancel(); }, timeoutMs || 180000);
+  const poll = setInterval(() => { if (isCanceled && isCanceled()) cts.cancel(); }, 400);
   try {
-    return await send(model, prompt, token);
+    const msgs = messages.map((t) => vscode.LanguageModelChatMessage.User(t));
+    const res = await model.sendRequest(msgs, { justification: JUSTIFICATION }, cts.token);
+    let out = '';
+    for await (const chunk of res.text) { out += chunk; if (onChars) onChars(out.length); }
+    if (timedOut) throw new Error('tempo esgotado esperando o modelo');
+    return out;
   } catch (e) {
-    // O modelo escolhido no chat pode não estar disponível para extensões: tenta um modelo do Copilot.
+    if (timedOut) throw new Error(`tempo esgotado esperando o modelo (${Math.round((timeoutMs || 180000) / 1000)} s)`);
+    if (isCanceled && isCanceled()) throw new Error('cancelada');
+    throw new Error(explain(e));
+  } finally { clearTimeout(timer); clearInterval(poll); cts.dispose(); }
+}
+
+/** Uma chamada simples (chat do discovery). Tenta outro modelo do Copilot se o escolhido falhar. */
+async function complete(model, prompt, token) {
+  const send = async (m) => {
+    const res = await m.sendRequest([vscode.LanguageModelChatMessage.User(prompt)], { justification: JUSTIFICATION }, token);
+    let out = '';
+    for await (const chunk of res.text) out += chunk;
+    return out.trim();
+  };
+  try {
+    if (!model) throw new Error('Nenhum modelo de linguagem disponível.');
+    return await send(model);
+  } catch (e) {
     const alt = await pickModel();
     if (!alt || alt === model) throw e;
-    return send(alt, prompt, token);
+    return send(alt);
   }
 }
 
-async function send(model, prompt, token) {
-  if (!model) throw new Error('Nenhum modelo de linguagem disponível.');
-  const res = await model.sendRequest([vscode.LanguageModelChatMessage.User(prompt)], {}, token);
-  let out = '';
-  for await (const chunk of res.text) out += chunk;
-  return out.trim();
-}
-
-function inputsText(x) {
-  const parts = [];
-  for (const inp of x.def.inputs || []) {
-    const inst = x.demand.phases.find((i) => i.phaseId === inp.phaseId);
-    const f = x.flat.find((y) => y.def.id === inp.phaseId);
-    const art = inst && inst.artifacts.filter((a) => a.state === 'approved').pop();
-    if (art && f) parts.push(`### Entrada: ${f.def.name} (${art.fileName} v${art.version})\n\n${art.content.slice(0, 12000)}`);
-  }
-  return parts.join('\n\n') || '_Sem entradas aprovadas._';
-}
-
-/** Gera o conteúdo do artefato de uma fase. Devolve null se não houver modelo. */
-async function generateArtifact(state, demandId, phaseId) {
-  if (vscode.workspace.getConfiguration('aidlcFig').get('copilotGeneration') === false) return null;
-  const model = await pickModel();
-  if (!model) return null;
-  const x = lc.phaseOf(state, demandId, phaseId);
-  const agent = state.catalog.agents.find((a) => a.id === x.def.agent.id);
-  const skills = x.def.skills.map((s) => state.catalog.skills.find((k) => k.id === s.id)).filter(Boolean);
-  const isConv = x.def.conversation && x.def.conversation.enabled;
-  const prompt = [
-    `Você é o agente "${agent ? agent.name : x.def.agent.id}" do ciclo AI-DLC. ${agent && agent.description ? agent.description : ''}`,
-    `Fase: ${x.def.name}. Demanda ${x.demand.key}: ${x.demand.title}.`,
-    `Orientação da fase: ${x.def.guidance}`,
-    skills.length ? `Aplique, nesta ordem, as skills: ${skills.map((s) => `${s.name}${s.description ? ` (${s.description})` : ''}`).join('; ')}.` : '',
-    isConv ? `Conversa com o PO (fonte principal):\n\n${lc.transcript(x.inst.conversation)}` : '',
-    `Artefatos de entrada:\n\n${inputsText(x)}`,
-    `Produza o artefato "${x.def.artifact.title}" (${x.def.artifact.fileName}) em Markdown, em português do Brasil.`,
-    isConv ? 'Inclua: contexto, história de usuário no formato "Como <persona>, quero <ação>, para <benefício>", critérios de aceite em Dado/Quando/Então, regras de negócio, fora de escopo, riscos e perguntas em aberto. Não invente fatos que o PO não disse; marque suposições como tal.' : '',
-    `Comece com "# ${x.def.artifact.title} · ${x.demand.key}". Responda somente com o Markdown do artefato.`,
-  ].filter(Boolean).join('\n\n');
-  const cts = new vscode.CancellationTokenSource();
-  const timer = setTimeout(() => cts.cancel(), 85000);
-  try {
-    const text = await complete(model, prompt, cts.token);
-    return text.replace(/^```(?:markdown|md)?\n([\s\S]*)\n```$/m, '$1') || null;
-  } catch (e) {
-    return null;
-  } finally { clearTimeout(timer); cts.dispose(); }
-}
-
-module.exports = { pickModel, complete, generateArtifact };
+module.exports = { enabled, pickModel, stream, complete, explain };

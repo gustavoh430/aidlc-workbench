@@ -1,4 +1,5 @@
 'use strict';
+const artifacts = require('./artifacts');
 const { ActionError, uid, len, throwIf, addEvent } = require('./util');
 const { flatten, getWorkflow, latest } = require('./workflow');
 const { findAny } = require('./catalog');
@@ -113,7 +114,7 @@ function startRun(state, demandId, phaseId, ctx) {
       .concat(x.def.skills.map((r, i) => ({ kind: 'skill', refId: r.id, name: name(r.id), version: r.version, status: i === 0 ? 'running' : 'queued', progress: 0 }))),
   };
   if (!hasSkills) x.inst.run.steps[0].status = 'running';
-  addEvent(state, ctx, { type: 'phase.started', demandId, text: `${x.demand.key} · ${x.def.name}: execução simulada iniciada.` });
+  addEvent(state, ctx, { type: 'phase.started', demandId, text: `${x.demand.key} · ${x.def.name}: execução iniciada (agente ${x.inst.run.steps[0].name}${hasSkills ? ` + ${x.def.skills.length} skill(s)` : ''}).` });
   ctx.effects.push({ type: 'run.start', demandId, phaseId, steps: x.inst.run.steps.length });
   return x;
 }
@@ -152,8 +153,12 @@ function transcript(conversation) {
   return conversation.messages.map((m) => (m.role === 'po' ? `**PO (${m.by}):** ${m.text}` : `**Agente:** ${m.text}`)).join('\n\n');
 }
 
-/** `generated`: conteúdo produzido pelo modelo do Copilot (quando disponível) em vez do template. */
-function completeRun(state, demandId, phaseId, ctx, generated) {
+/**
+ * `generated`: resultado do pipeline real ({ content, model, steps }) ou texto; sem ele, usa o template (modo simulado).
+ */
+function completeRun(state, demandId, phaseId, ctx, generatedIn) {
+  const gen = generatedIn && typeof generatedIn === 'object' ? generatedIn : { content: generatedIn };
+  const generated = gen.content;
   const x = phaseOf(state, demandId, phaseId);
   if (x.inst.status !== 'running') return null; // cancelada no meio do caminho
   const run = x.inst.run;
@@ -169,18 +174,35 @@ function completeRun(state, demandId, phaseId, ctx, generated) {
     date: new Date(run.finishedAt).toLocaleString('pt-BR'), guidance: x.def.guidance || '—', approver: approver ? approver.key : '—',
   });
   let finalContent = content;
+  const type = artifacts.typeForPhase(state.catalog, x.def);
+  if (type) { // modo simulado com tipo: o esqueleto já segue as seções do tipo
+    finalContent = `# ${x.def.artifact.title} · ${x.demand.key}\n\n> Esqueleto simulado do tipo ${type.name} (sem modelo). Preencha cada seção.\n\n${type.sections.map((t) => `## ${t.title}\n\n_${t.guidance || (t.required ? 'Obrigatória.' : 'Opcional.')}_\n`).join('\n')}`;
+  }
   const isConv = x.def.conversation && x.def.conversation.enabled;
   if (typeof generated === 'string' && generated.trim()) finalContent = generated.slice(0, 200 * 1024);
   else if (isConv) finalContent = `${content}\n## Conversa com o PO\n\n${transcript(x.inst.conversation)}\n`;
   const art = {
     id: uid(), version: x.inst.artifacts.length + 1, fileName: x.def.artifact.fileName, content: finalContent, createdAt: ctx.now(), state: 'draft',
-    provenance: { workflowVersion: x.version.number, phaseKey: x.def.key, agent: agentName, skills: skillNames, simulated: !(typeof generated === 'string' && generated.trim()), model: typeof generated === 'string' && generated.trim() ? 'copilot' : undefined },
+    provenance: Object.assign({ workflowVersion: x.version.number, phaseKey: x.def.key, agent: agentName, skills: skillNames, simulated: !(typeof generated === 'string' && generated.trim()), model: typeof generated === 'string' && generated.trim() ? 'copilot' : undefined },
+      gen.model ? { modelName: String(gen.model).slice(0, 80) } : {},
+      gen.validation ? { validation: gen.validation } : {},
+      Array.isArray(gen.steps) ? { pipeline: gen.steps.slice(0, 20).map((st) => ({ name: String(st.name).slice(0, 60), chars: Number(st.chars) || 0, ms: Number(st.ms) || 0 })) } : {}),
   };
   for (const a of x.inst.artifacts) if (a.state === 'draft') a.state = 'superseded';
   x.inst.artifacts.push(art);
   x.inst.status = 'review';
   addEvent(state, ctx, { type: 'phase.review', demandId, text: `${x.demand.key} · ${x.def.name}: artefato ${art.fileName} v${art.version} pronto para revisão.` });
   return art;
+}
+
+/** O pipeline real falhou (sem modelo, sem permissão, tempo esgotado…): a fase volta a pronta, sem artefato. */
+function failRun(state, demandId, phaseId, ctx, reason) {
+  const x = phaseOf(state, demandId, phaseId);
+  if (x.inst.status !== 'running') return null;
+  x.inst.status = 'ready';
+  delete x.inst.run;
+  addEvent(state, ctx, { type: 'phase.failed', demandId, text: `${x.demand.key} · ${x.def.name}: a execução falhou (${String(reason || 'erro desconhecido').slice(0, 200)}); a fase voltou a pronta.` });
+  return x;
 }
 
 function closeStage(state, x, ctx) {
@@ -286,6 +308,6 @@ function demandProgress(demand) {
 }
 
 module.exports = {
-  DONE, findDemand, context, phaseOf, createDemand, startRun, cancelRun, interruptRuns, completeRun, approve, reject, skip,
+  DONE, findDemand, context, phaseOf, createDemand, startRun, cancelRun, interruptRuns, completeRun, failRun, approve, reject, skip,
   findArtifact, demandProgress, missingInputs, nextKey, roleLabel, transcript, recompute,
 };

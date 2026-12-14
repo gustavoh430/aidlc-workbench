@@ -1,4 +1,5 @@
 'use strict';
+const { ensureArtifactTypes } = require('./core/artifacts');
 // Autoridade do estado no host: fila de mutações, revisão, persistência local, repositório Git
 // compartilhado (pull antes / commit + push depois, sincronização a cada 60 s) e simulador.
 // Não depende de vscode, para ser reaproveitado pelo servidor de prévia e pelos testes.
@@ -12,7 +13,6 @@ const { serialize, cloneUrlOf } = require('./git/repo');
 
 const TICK_MS = 250;             // protocolo: progresso no máximo a cada 250 ms
 const SYNC_MS = 60 * 1000;       // RN-82: atualização de status a cada 60 s
-const GEN_TIMEOUT_MS = 90 * 1000;
 
 function isValidState(s) {
   return !!(s && s.schemaVersion === 2 && s.workspace && Array.isArray(s.workspace.roles) && Array.isArray(s.workspace.members)
@@ -24,6 +24,7 @@ function isValidState(s) {
 function upgrade(s) {
   let changed = false;
   if (!Array.isArray(s.locks)) { s.locks = []; changed = true; }
+  if (ensureArtifactTypes(s.catalog)) changed = true; // 2.9: tipos de artefato
   for (const w of s.workflows) {
     for (const v of w.versions.concat(w.draft ? [w.draft] : [])) {
       for (const st of v.stages || []) {
@@ -50,7 +51,10 @@ class Engine {
    * @param {(events, state) => void} o.onNotices  Teams simulado (RN-62)
    * @param {(effect) => void} o.onEffect
    * @param {(lines: string[]) => void} [o.onRemote]  mudanças trazidas do repositório
-   * @param {(state, demandId, phaseId) => Promise<string|null>} [o.generate]  conteúdo via Copilot
+   * @param {(state, demandId, phaseId, hooks) => Promise<{content, model, steps}>} [o.pipeline]
+   *        execução real da fase (agente + skills no modelo da máquina). hooks: onStep(i, status, progress), isCanceled().
+   *        Rejeitar = a execução falhou (a fase volta a pronta). Sem pipeline: progresso simulado + template.
+   * @param {() => boolean} [o.realRuns]  liga/desliga o pipeline real em tempo de execução (configuração)
    * @param {boolean} [o.managed]  o repositório é um clone só da extensão (independe da pasta aberta)
    * @param {(items, reason) => void} [o.onSalvage]  edições guardadas antes de restaurar o clone gerenciado
    */
@@ -283,6 +287,7 @@ class Engine {
       const lw = local.workflows.find((x) => x.id === w.id);
       return Object.assign({}, w, { draft: lw ? lw.draft : null });
     }).concat(local.workflows.filter((w) => !w.versions.length && !shared.workflows.some((x) => x.id === w.id)));
+    ensureArtifactTypes(shared.catalog);
     const merged = {
       schemaVersion: 2, workspace: ws, catalog: shared.catalog, workflows, demands: shared.demands,
       events: local.events, locks: shared.locks || [],
@@ -482,16 +487,22 @@ class Engine {
     for (const ef of effects) {
       const key = `${ef.demandId}|${ef.phaseId}`;
       if (ef.type === 'run.start') {
-        const r = { demandId: ef.demandId, phaseId: ef.phaseId, plan: sim.makePlan(ef.steps), started: Date.now(), gen: null, genDone: true, content: null };
-        if (this.o.generate) {
-          r.genDone = false;
-          const timeout = new Promise((res) => setTimeout(() => res(null), GEN_TIMEOUT_MS));
-          Promise.race([Promise.resolve(this.o.generate(clone(this.state), ef.demandId, ef.phaseId)).catch(() => null), timeout])
-            .then((c) => { r.content = c; r.genDone = true; });
+        const real = !!this.o.pipeline && (!this.o.realRuns || this.o.realRuns());
+        const r = { demandId: ef.demandId, phaseId: ef.phaseId, plan: sim.makePlan(ef.steps), started: Date.now(), real, live: [], done: false, result: null, error: null, canceled: false };
+        if (real) {
+          const hooks = {
+            onStep: (i, status, progress) => { r.live[i] = { status, progress: Math.max(0, Math.min(100, Math.floor(progress || 0))) }; },
+            isCanceled: () => r.canceled,
+          };
+          Promise.resolve()
+            .then(() => this.o.pipeline(clone(this.state), ef.demandId, ef.phaseId, hooks))
+            .then((res) => { r.result = res; r.done = true; }, (e) => { r.error = (e && e.message) || String(e); r.done = true; });
         }
         this.runs.set(key, r);
         this.ensureTimer();
       } else if (ef.type === 'run.stop') {
+        const r = this.runs.get(key);
+        if (r) r.canceled = true;
         this.runs.delete(key);
       } else if (this.o.onEffect) {
         this.o.onEffect(ef);
@@ -505,6 +516,7 @@ class Engine {
   }
 
   stopAllRuns() {
+    for (const r of this.runs.values()) r.canceled = true;
     this.runs.clear();
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
   }
@@ -515,15 +527,23 @@ class Engine {
       const demand = this.state.demands.find((d) => d.id === r.demandId);
       const inst = demand && demand.phases.find((p) => p.phaseId === r.phaseId);
       if (!inst || inst.status !== 'running' || !inst.run) { this.runs.delete(key); continue; }
-      let done = sim.advance(inst.run, r.plan, Date.now() - r.started);
-      if (done && !r.genDone) { // aguardando o modelo do Copilot: segura em 99%
-        inst.run.steps[0].progress = 99; inst.run.steps[0].status = 'running'; inst.run.progress = 99; done = false;
+      if (r.real) {
+        // Progresso real: cada passo (agente, depois cada skill) informa o próprio andamento.
+        inst.run.steps.forEach((st, i) => { const l = r.live[i]; if (l) { st.status = l.status; st.progress = l.progress; } });
+        const avg = inst.run.steps.reduce((a, st) => a + (st.progress || 0), 0) / inst.run.steps.length;
+        inst.run.progress = r.done && !r.error ? 100 : Math.min(99, Math.floor(avg));
+        this.o.onProgress({ type: 'progress', demandId: r.demandId, phaseId: r.phaseId, run: clone(inst.run) });
+        if (!r.done) continue;
+        this.runs.delete(key);
+        if (r.error) this.internal((s, ctx) => lc.failRun(s, r.demandId, r.phaseId, ctx, r.error), 'phase.fail');
+        else this.internal((s, ctx) => lc.completeRun(s, r.demandId, r.phaseId, ctx, r.result), 'phase.complete');
+        continue;
       }
+      const done = sim.advance(inst.run, r.plan, Date.now() - r.started);
       this.o.onProgress({ type: 'progress', demandId: r.demandId, phaseId: r.phaseId, run: clone(inst.run) });
       if (done) {
         this.runs.delete(key);
-        const content = r.content;
-        this.internal((s, ctx) => lc.completeRun(s, r.demandId, r.phaseId, ctx, content), 'phase.complete');
+        this.internal((s, ctx) => lc.completeRun(s, r.demandId, r.phaseId, ctx, null), 'phase.complete');
       }
     }
   }

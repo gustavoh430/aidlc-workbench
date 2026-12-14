@@ -7,7 +7,9 @@ const { Engine } = require('./engine');
 const { Repo, cloneUrlOf, cloneKey, cloneInto, checkoutBranch } = require('./git/repo');
 const { buildFixture } = require('./core/fixture');
 const co = require('./core/collab');
+const lc = require('./core/lifecycle');
 const copilot = require('./copilot');
+const pipeline = require('./pipeline');
 const chat = require('./chat');
 
 const STATE_KEY = 'aidlcFig.state';
@@ -25,6 +27,7 @@ let storageDir = null;          // globalStorage da extensão: os clones gerenci
 let boundRepo = null;           // repositório da squad para o qual o engine está apontando
 let cloning = false;
 let gitLog;                     // canal de saída "AI-DLC · Git": passos do clone e erros
+let runLog;                     // canal de saída "AI-DLC · Execução": passos do pipeline das fases
 const host = { engine: null, focusedDemandId: null };
 const saveReason = new Map();   // uri → motivo do último save
 const editBase = new Map();     // uri → versão do artefato quando a edição começou
@@ -159,6 +162,48 @@ async function cloneRepo() {
     if (!engine.connected) { await vscode.commands.executeCommand('aidlcFig.sidebar.focus'); setTimeout(() => post({ type: 'repoFlow' }), 400); }
     else vscode.window.setStatusBarMessage(`AI-DLC: ${ws.repo} clonado e conectado.`, 6000);
   } finally { cloning = false; }
+}
+
+/** Executa a fase no modelo do Copilot: agente + skills em sequência (pipeline real). Mostra o motivo se falhar. */
+async function runPipeline(state, demandId, phaseId, hooks) {
+  const x = findPhaseIn(state, demandId, phaseId);
+  const label = x ? `${x.d.key} · ${x.def ? x.def.name : phaseId}` : phaseId;
+  const t = () => new Date().toLocaleTimeString('pt-BR');
+  const llm = {
+    pickModel: copilot.pickModel,
+    stream: copilot.stream,
+  };
+  const names = [];
+  const logHooks = {
+    isCanceled: hooks.isCanceled,
+    onStep: (i, status, progress) => {
+      hooks.onStep(i, status, progress);
+      if (status === 'running' && progress === 1) runLog.appendLine(`[${t()}] ${label} · passo ${i + 1}: ${names[i] || ''} → modelo…`);
+      if (status === 'done') runLog.appendLine(`[${t()}] ${label} · passo ${i + 1} concluído.`);
+    },
+  };
+  try {
+    const plan = pipeline.buildSteps(state, lc.phaseOf(state, demandId, phaseId));
+    plan.steps.forEach((st) => names.push(`${st.kind === 'agent' ? 'agente' : 'skill'} ${st.name}`));
+    runLog.appendLine(`[${t()}] ${label}: pipeline com ${plan.steps.length} passo(s): ${names.join(' → ')}`);
+    const r = await pipeline.runPhase(llm, state, demandId, phaseId, logHooks);
+    runLog.appendLine(`[${t()}] ${label}: artefato gerado por ${r.model} (${r.content.length} caracteres).`);
+    return r;
+  } catch (e) {
+    runLog.appendLine(`[${t()}] ${label}: falhou: ${e.message}`);
+    if (e.message !== 'cancelada') {
+      vscode.window.showWarningMessage(`AI-DLC: a execução de ${label} falhou: ${e.message}.`, 'Tentar de novo', 'Ver detalhes', 'Configurações').then((c) => {
+        if (c === 'Tentar de novo') vscode.commands.executeCommand('aidlcFig.runPhase', demandId, phaseId);
+        if (c === 'Ver detalhes') runLog.show(true);
+        if (c === 'Configurações') vscode.commands.executeCommand('workbench.action.openSettings', 'aidlcFig');
+      });
+    }
+    throw e;
+  }
+}
+
+function findPhaseIn(state, demandId, phaseId) {
+  try { const x = lc.phaseOf(state, demandId, phaseId); return { d: x.demand, def: x.def }; } catch (e) { return null; }
 }
 
 /** Registra no canal "AI-DLC · Git" o resultado da última validação. */
@@ -508,7 +553,8 @@ async function activate(context) {
   extensionUri = context.extensionUri;
   teams = vscode.window.createOutputChannel(TEAMS_CHANNEL);
   gitLog = vscode.window.createOutputChannel('AI-DLC · Git');
-  context.subscriptions.push(gitLog);
+  runLog = vscode.window.createOutputChannel('AI-DLC · Execução');
+  context.subscriptions.push(gitLog, runLog);
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   statusItem.command = 'aidlcFig.syncNow';
   context.subscriptions.push(teams, statusItem);
@@ -526,7 +572,8 @@ async function activate(context) {
     onProgress: post,
     onNotices: writeNotices,
     onRemote,
-    generate: (state, demandId, phaseId) => copilot.generateArtifact(state, demandId, phaseId),
+    pipeline: runPipeline,
+    realRuns: () => copilot.enabled(),
     onEffect: async (ef) => {
       if (ef.type !== 'doc.open') return;
       if (ef.isLatest && engine.connected) { await openArtifactFile(ef.demandId, ef.phaseId); return; }

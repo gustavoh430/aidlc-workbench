@@ -447,6 +447,21 @@
       h('div', { class: 'grid2' },
         U.field('Arquivo do artefato', U.input('ph-file', p.artifact.fileName, textEdit((v) => { p.artifact.fileName = v; }), { class: 'mono' }), { required: true, error: fieldErr(val, p.id, 'fileName') }),
         U.field('Título do artefato', U.input('ph-title', p.artifact.title, textEdit((v) => { p.artifact.title = v; })), { required: true, error: fieldErr(val, p.id, 'artifactTitle') })),
+      (() => {
+        const types = (S().catalog.artifactTypes || []).filter((t) => t.status !== 'deprecated' || t.key === p.artifact.typeKey);
+        const auto = (App.view.autoTypes || {})[p.key];
+        const autoName = auto ? ((types.find((t) => t.key === auto) || {}).name || auto) : null;
+        const opts = [{ value: '', label: autoName ? `Automático (${autoName}, pela chave da fase)` : 'Automático (nenhum tipo para esta chave)' }, { value: '-', label: 'Livre (sem tipo e sem validação)' }]
+          .concat(types.map((t) => ({ value: t.key, label: `${t.name} · ${t.sections.length} seções` })));
+        const eff = p.artifact.typeKey === '-' ? null : types.find((t) => t.key === (p.artifact.typeKey || auto));
+        return h('div', { class: 'col gap4' },
+          U.field('Tipo do artefato', U.select('ph-type', p.artifact.typeKey || '', opts, (v) => mutate(() => { p.artifact.typeKey = v; })), { error: fieldErr(val, p.id, 'artifactType'), help: 'Define as seções que o artefato precisa ter. As skills da fase escrevem as seções delas, e as obrigatórias são conferidas no fim.' }),
+          eff ? h('div', { class: 'chips' }, eff.sections.map((t) => {
+            const owners = p.skills.map((r) => S().catalog.skills.find((k) => k.id === r.id)).filter(Boolean)
+              .filter((k) => ((App.view.skillSections || {})[k.id] || []).includes(`${eff.key}/${t.key}`)).map((k) => k.name);
+            return h('span', { class: `tag${t.required ? '' : ' muted'}`, title: owners.length ? `Escrita por: ${owners.join(', ')}` : 'Escrita pelo agente' }, `${t.title}${t.required ? ' *' : ''}${owners.length ? ` · ${owners.join(', ')}` : ''}`);
+          })) : null);
+      })(),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', class: 'toggle', role: 'switch', checked: p.optional, onchange: (e) => mutate(() => { p.optional = e.target.checked; }) }), 'Fase opcional (pode ser pulada com justificativa)'),
       fieldErr(val, p.id, 'optional') ? h('span', { class: 'danger-text small' }, fieldErr(val, p.id, 'optional')) : null,
       U.field('Orientação ao executor', h('textarea', { id: 'ph-guid', maxlength: 1000, value: p.guidance, oninput: (e) => textEdit((v) => { p.guidance = v; })(e.target.value) })),
@@ -608,19 +623,20 @@
   function catalog() {
     const c = ui.cat;
     const kind = c.tab;
-    const list = (kind === 'agent' ? S().catalog.agents : S().catalog.skills)
-      .filter((x) => !c.q || `${x.name} ${x.key} ${(x.tags || x.compatibleSkillTags).join(' ')}`.toLowerCase().includes(c.q.toLowerCase()));
+    const listFor = (k) => (k === 'agent' ? S().catalog.agents : k === 'skill' ? S().catalog.skills : (S().catalog.artifactTypes || []));
+    const list = listFor(kind)
+      .filter((x) => !c.q || `${x.name} ${x.key} ${(x.tags || x.compatibleSkillTags || (x.sections || []).map((t) => t.title)).join(' ')}`.toLowerCase().includes(c.q.toLowerCase()));
     const sel = list.find((x) => x.id === c.selId) || null;
     return [
       h('div', { class: 'page-h' },
-        h('div', { class: 'col gap4 grow' }, h('h1', {}, 'Catálogo'), h('span', { class: 'muted' }, 'Agentes e skills instalados na squad e disponíveis para os workflows.')),
+        h('div', { class: 'col gap4 grow' }, h('h1', {}, 'Catálogo'), h('span', { class: 'muted' }, 'Agentes, skills e tipos de artefato da squad, disponíveis para os workflows.')),
         h('button', { class: 'btn secondary', onclick: () => go('marketplace') }, icon('store', 12), 'Buscar no marketplace'),
-        h('button', { class: 'btn', onclick: () => go('createItem', { itemForm: { kind: 'agent' } }) }, icon('plus', 12), 'Criar agente'),
-        h('button', { class: 'btn', onclick: () => go('createItem', { itemForm: { kind: 'skill' } }) }, icon('plus', 12), 'Criar skill')),
+        h('button', { class: 'btn', onclick: () => go('createItem', { itemForm: kind === 'artifactType' ? { kind, sections: [{ title: '', required: true, guidance: '' }] } : { kind } }) },
+          icon('plus', 12), kind === 'agent' ? 'Criar agente' : kind === 'skill' ? 'Criar skill' : 'Criar tipo de artefato')),
       h('div', { class: 'row' },
         h('div', { class: 'tabs', role: 'tablist' },
-          ['agent', 'skill'].map((k) => h('button', { class: `tab${kind === k ? ' active' : ''}`, role: 'tab', 'aria-selected': String(kind === k), onclick: () => { c.tab = k; c.selId = null; U.rerender(); } },
-            `${k === 'agent' ? 'Agentes' : 'Skills'} (${(k === 'agent' ? S().catalog.agents : S().catalog.skills).length})`))),
+          ['agent', 'skill', 'artifactType'].map((k) => h('button', { class: `tab${kind === k ? ' active' : ''}`, role: 'tab', 'aria-selected': String(kind === k), onclick: () => { c.tab = k; c.selId = null; U.rerender(); } },
+            `${k === 'agent' ? 'Agentes' : k === 'skill' ? 'Skills' : 'Tipos de artefato'} (${listFor(k).length})`))),
         h('span', { class: 'spacer' }),
         h('input', { id: 'cat-q', type: 'search', placeholder: 'Buscar por nome, chave ou tag', value: c.q, 'aria-label': 'Buscar no catálogo', oninput: (e) => { c.q = e.target.value; U.rerender(); } })),
       h('div', { class: 'split' },
@@ -641,6 +657,7 @@
   }
 
   function itemDetail(kind, x) {
+    if (kind === 'artifactType') return typeDetail(x);
     const refs = App.view.usage[x.id] || [];
     const upd = App.view.updates[x.id];
     const compatibleSkills = kind === 'agent' ? S().catalog.skills.filter((sk) => sk.tags.some((t) => x.compatibleSkillTags.includes(t))) : [];
@@ -648,7 +665,10 @@
     return h('div', { class: 'card col gap12' },
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, x.name), h('span', { class: 'badge outline' }, U.ORIGIN[x.origin])),
       h('p', { class: 'small' }, x.description || h('span', { class: 'muted' }, 'Sem descrição.')),
+      h('details', { class: 'instr' }, h('summary', { class: 'label' }, `Instruções enviadas ao modelo${x.instructions ? '' : ' (padrão do item)'}`),
+        h('pre', { class: 'mono small' }, (App.view.instructions && App.view.instructions[x.id]) || x.instructions || x.description || '—')),
       h('div', { class: 'kv' },
+        kind === 'agent' && x.model ? h('span', { class: 'muted' }, 'Modelo preferido') : null, kind === 'agent' && x.model ? h('span', { class: 'mono' }, x.model) : null,
         h('span', { class: 'muted' }, 'Chave'), h('span', { class: 'mono' }, x.key),
         h('span', { class: 'muted' }, 'Versão'), h('span', { class: 'mono' }, x.version),
         x.source ? h('span', { class: 'muted' }, 'Publicador') : null, x.source ? h('span', {}, `${x.source.publisher} (simulado)`) : null,
@@ -742,11 +762,74 @@
       h('button', { class: 'btn', onclick: install }, inst ? 'Tentar instalar (vai acusar conflito)' : 'Instalar'));
   }
 
+  function typeDetail(x) {
+    const refs = App.view.usage[x.id] || [];
+    const readOnly = x.origin !== 'local';
+    const owners = (t) => S().catalog.skills.filter((k) => ((App.view.skillSections || {})[k.id] || []).includes(`${x.key}/${t.key}`)).map((k) => k.name);
+    return h('div', { class: 'card col gap12' },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, x.name), h('span', { class: 'badge outline' }, U.ORIGIN[x.origin])),
+      h('p', { class: 'small' }, x.description || h('span', { class: 'muted' }, 'Sem descrição.')),
+      h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Chave'), h('span', { class: 'mono' }, x.key), h('span', { class: 'muted' }, 'Versão'), h('span', { class: 'mono' }, x.version), h('span', { class: 'muted' }, 'Formato'), h('span', {}, 'Markdown')),
+      h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Seção', 'Obrigatória', 'Escrita por'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, x.sections.map((t) => h('tr', {},
+          h('td', {}, h('div', { class: 'col gap4' }, h('strong', {}, t.title), t.guidance ? h('span', { class: 'muted small' }, t.guidance) : null)),
+          h('td', {}, t.required ? h('span', { class: 'badge ok' }, 'Sim') : h('span', { class: 'muted small' }, 'Não')),
+          h('td', { class: 'small' }, owners(t).join(', ') || h('span', { class: 'muted' }, 'agente')))))),
+      h('div', { class: 'col gap4' }, h('span', { class: 'label' }, 'Em uso por'), h('span', { class: 'small' }, refs.join(', ') || 'Nenhum workflow.')),
+      readOnly ? h('p', { class: 'muted small' }, 'Tipo de exemplo, somente leitura. Duplique como local para adaptar.') : null,
+      h('div', { class: 'row wrap' },
+        h('button', { class: 'btn small ghost', onclick: async () => { const r = await act('item.duplicateAsLocal', { kind: 'artifactType', id: x.id }, 'Duplicado como local.'); if (r) { ui.cat.selId = r.itemId; U.rerender(); } } }, 'Duplicar como local'),
+        !readOnly ? h('button', { class: 'btn small ghost', onclick: () => go('createItem', { itemForm: Object.assign({ kind: 'artifactType' }, clone(x)) }) }, 'Editar') : null,
+        h('button', { class: 'btn small ghost', onclick: () => act('item.deprecate', { kind: 'artifactType', id: x.id }, x.status === 'deprecated' ? 'Tipo reativado.' : 'Tipo marcado como deprecated.') }, x.status === 'deprecated' ? 'Reativar' : 'Marcar deprecated'),
+        !readOnly ? h('button', { class: 'btn small danger', disabled: refs.length > 0, title: refs.length ? `Em uso: ${refs.join(', ')}` : null, onclick: async () => {
+          if (!(await U.confirm('Remover', `Remover o tipo ${x.name} do catálogo?`, 'Remover', true))) return;
+          const r = await act('item.remove', { kind: 'artifactType', id: x.id }, 'Tipo removido.'); if (r) { ui.cat.selId = null; U.rerender(); }
+        } }, 'Remover') : null));
+  }
+
+  function typeForm(f) {
+    const errors = f.errors || {};
+    f.sections = f.sections || [];
+    const move = (i, d) => { const j = i + d; if (j < 0 || j >= f.sections.length) return; const t = f.sections[i]; f.sections[i] = f.sections[j]; f.sections[j] = t; U.rerender(); };
+    const save = async () => {
+      try {
+        const r = await U.send('artifactType.save', { id: f.id, key: f.key, name: f.name, description: f.description, sections: f.sections });
+        U.toast('Tipo de artefato salvo no catálogo.');
+        ui.itemForm = null; ui.cat = { tab: 'artifactType', q: '', selId: r.itemId }; go('catalog');
+      } catch (e) { f.errors = e.fields || {}; U.toast(e.message, true); U.rerender(); }
+    };
+    return [
+      h('div', { class: 'page-h' }, h('button', { class: 'link back', onclick: () => { ui.itemForm = null; go('catalog'); } }, icon('back', 12), 'Catálogo'),
+        h('h1', {}, `${f.id ? 'Editar' : 'Criar'} tipo de artefato local`)),
+      h('div', { class: 'note' }, 'O tipo é o contrato do artefato: as seções, na ordem, que a fase precisa produzir. As skills declaram quais seções escrevem; no fim da execução, as obrigatórias são conferidas.'),
+      h('div', { class: 'card col gap12' },
+        h('div', { class: 'grid2' },
+          U.field('Chave', U.input('at-key', f.key, (v) => { f.key = v; }, { class: 'mono', maxlength: 48, placeholder: 'contrato-de-api' }), { required: true, error: errors.key, help: 'kebab-case, única no catálogo.' }),
+          U.field('Nome', U.input('at-name', f.name, (v) => { f.name = v; }, { maxlength: 60, placeholder: 'Contrato de API' }), { required: true, error: errors.name })),
+        U.field('Descrição', h('textarea', { id: 'at-desc', maxlength: 2000, rows: 2, value: f.description || '', oninput: (e) => { f.description = e.target.value; } }), { error: errors.description }),
+        h('div', { class: 'col gap8' },
+          h('span', { class: 'label' }, `Seções (${f.sections.length})`),
+          errors.sections ? h('span', { class: 'danger-text small' }, errors.sections) : null,
+          f.sections.map((t, i) => h('div', { class: 'card col gap8' },
+            h('div', { class: 'row' },
+              h('span', { class: 'mono muted small' }, `${i + 1}.`),
+              U.input(`at-s${i}-title`, t.title, (v) => { t.title = v; }, { class: 'grow', maxlength: 80, placeholder: 'Título da seção (vira "## Título")', 'aria-label': `Título da seção ${i + 1}` }),
+              h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!t.required, onchange: (e) => { t.required = e.target.checked; } }), 'obrigatória'),
+              h('button', { class: 'btn small ghost', 'aria-label': `Subir seção ${i + 1}`, disabled: i === 0, onclick: () => move(i, -1) }, '↑'),
+              h('button', { class: 'btn small ghost', 'aria-label': `Descer seção ${i + 1}`, disabled: i === f.sections.length - 1, onclick: () => move(i, 1) }, '↓'),
+              h('button', { class: 'btn small ghost', 'aria-label': `Remover seção ${i + 1}`, onclick: () => { f.sections.splice(i, 1); U.rerender(); } }, 'Remover')),
+            h('textarea', { id: `at-s${i}-guid`, rows: 2, maxlength: 2000, value: t.guidance || '', placeholder: 'O que esta seção deve conter (vai para o prompt).', 'aria-label': `Orientação da seção ${i + 1}`, oninput: (e) => { t.guidance = e.target.value; } }))),
+          h('button', { class: 'btn small secondary', onclick: () => { f.sections.push({ title: '', required: false, guidance: '' }); U.rerender(); } }, icon('plus', 12), 'Adicionar seção')),
+        h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { class: 'btn ghost', onclick: () => { ui.itemForm = null; go('catalog'); } }, 'Cancelar'), h('button', { class: 'btn', onclick: save }, 'Salvar no catálogo'))),
+    ];
+  }
+
   // =====================================================================
   // 11c Criar agente / skill local
   // =====================================================================
   function createItem() {
     const f = ui.itemForm || (ui.itemForm = { kind: 'agent' });
+    if (f.kind === 'artifactType') return typeForm(f);
     const isAgent = f.kind === 'agent';
     const errors = f.errors || {};
     const tagsText = (arr) => (Array.isArray(arr) ? arr.join(', ') : arr || '');
@@ -754,9 +837,9 @@
     const tagList = (Array.isArray(tags) ? tags : String(tags || '').split(',')).map((t) => t.trim().toLowerCase()).filter(Boolean);
     const preview = isAgent ? S().catalog.skills.filter((sk) => sk.tags.some((t) => tagList.includes(t))) : S().catalog.agents.filter((a) => a.compatibleSkillTags.some((t) => tagList.includes(t)));
     const save = async () => {
-      const payload = { id: f.id, key: f.key, name: f.name, description: f.description };
-      if (isAgent) Object.assign(payload, { compatibleSkillTags: tagList, suggestedRoleKeys: f.suggestedRoleKeys || [] });
-      else Object.assign(payload, { tags: tagList, inputs: f.inputs, outputs: f.outputs });
+      const payload = { id: f.id, key: f.key, name: f.name, description: f.description, instructions: f.instructions || '' };
+      if (isAgent) Object.assign(payload, { compatibleSkillTags: tagList, suggestedRoleKeys: f.suggestedRoleKeys || [], model: f.model || '' });
+      else Object.assign(payload, { tags: tagList, inputs: f.inputs, outputs: f.outputs, sections: f.sections || (f.id ? (App.view.skillSections || {})[f.id] || [] : []) });
       try {
         const r = await U.send(isAgent ? 'agent.save' : 'skill.save', payload);
         U.toast(`${isAgent ? 'Agente' : 'Skill'} salvo no catálogo.`);
@@ -766,14 +849,21 @@
     return [
       h('div', { class: 'page-h' }, h('button', { class: 'link back', onclick: () => { ui.itemForm = null; go('catalog'); } }, icon('back', 12), 'Catálogo'),
         h('h1', {}, `${f.id ? 'Editar' : 'Criar'} ${isAgent ? 'agente' : 'skill'} local`)),
-      h('div', { class: 'note warn' }, 'Somente metadados: na PoC não existe campo de prompt, ferramenta, credencial ou endpoint (RN-06).'),
+      h('div', { class: 'note' }, isAgent
+        ? 'As instruções são o prompt do agente: quando a fase roda, elas vão para o modelo do Copilot junto com a demanda, a conversa com o PO e os artefatos de entrada.'
+        : 'As instruções dizem o que a skill faz com o rascunho: quando a fase roda, cada skill revisa o artefato, na ordem do workflow, no modelo do Copilot.'),
       h('div', { class: 'split' },
         h('div', { class: 'card col gap12' },
           !f.id ? h('div', { class: 'tabs' }, ['agent', 'skill'].map((k) => h('button', { class: `tab${f.kind === k ? ' active' : ''}`, onclick: () => { ui.itemForm = { kind: k }; U.rerender(); } }, k === 'agent' ? 'Agente' : 'Skill'))) : null,
           h('div', { class: 'grid2' },
             U.field('Chave', U.input('it-key', f.key, (v) => { f.key = v; }, { class: 'mono', maxlength: 48, placeholder: isAgent ? 'pix-compliance-checker' : 'checklist-pix' }), { required: true, error: errors.key, help: 'kebab-case, única no catálogo.' }),
             U.field('Nome', U.input('it-name', f.name, (v) => { f.name = v; }, { maxlength: 60 }), { required: true, error: errors.name })),
-          U.field('Descrição', h('textarea', { id: 'it-desc', maxlength: 300, value: f.description || '', oninput: (e) => { f.description = e.target.value; } }), { error: errors.description, help: 'Até 300 caracteres.' }),
+          U.field('Descrição', h('textarea', { id: 'it-desc', maxlength: 2000, rows: 2, value: f.description || '', oninput: (e) => { f.description = e.target.value; } }), { error: errors.description, help: 'Resumo mostrado no catálogo (até 2.000 caracteres).' }),
+          U.field(isAgent ? 'Instruções do agente (prompt)' : 'Instruções da skill', h('textarea', { id: 'it-instr', class: 'mono instructions', maxlength: 100000, rows: 14, value: f.instructions || '',
+            placeholder: isAgent ? 'Você é… Seu trabalho é… Regras: …' : 'Ao aplicar esta skill, garanta que o artefato…',
+            oninput: (e) => { f.instructions = e.target.value; const c = document.getElementById('it-instr-count'); if (c) c.textContent = `${e.target.value.length.toLocaleString('pt-BR')} caracteres`; } }),
+            { error: errors.instructions, help: h('span', {}, 'Markdown livre, até 100.000 caracteres. ', h('span', { id: 'it-instr-count', class: 'mono' }, `${(f.instructions || '').length.toLocaleString('pt-BR')} caracteres`)) }),
+          isAgent ? U.field('Modelo preferido (opcional)', U.input('it-model', f.model, (v) => { f.model = v; }, { class: 'mono', maxlength: 60, placeholder: 'ex.: gpt-4.1, claude-sonnet-4' }), { error: errors.model, help: 'Família do modelo do Copilot. Vazio: o padrão da configuração "aidlcFig.model".' }) : null,
           h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Versão'), h('span', { class: 'mono' }, f.id ? `${f.version} → próxima patch ao salvar` : '0.1.0'), h('span', { class: 'muted' }, 'Origem'), h('span', {}, 'Local')),
           isAgent
             ? U.field('Tags de skills compatíveis', U.input('it-tags', tagsText(f.compatibleSkillTags), (v) => { f.compatibleSkillTags = v; U.rerender(); }, { placeholder: 'ex.: security, compliance' }), { required: true, error: errors.compatibleSkillTags, help: 'Uma skill é compatível se tiver ao menos uma destas tags (RN-02).' })
@@ -783,6 +873,18 @@
           !isAgent ? h('div', { class: 'grid2' },
             U.field('Entradas', U.input('it-in', tagsText(f.inputs), (v) => { f.inputs = v; }, { placeholder: 'separadas por vírgula' }), { error: errors.inputs }),
             U.field('Saídas', U.input('it-out', tagsText(f.outputs), (v) => { f.outputs = v; }, { placeholder: 'separadas por vírgula' }), { error: errors.outputs })) : null,
+          !isAgent ? (() => {
+            if (!f.sections) f.sections = (f.id && (App.view.skillSections || {})[f.id]) ? App.view.skillSections[f.id].slice() : [];
+            const has = new Set(f.sections);
+            const toggle = (k, on) => { const s2 = new Set(f.sections); if (on) s2.add(k); else s2.delete(k); f.sections = [...s2]; };
+            return h('div', { class: 'field' }, h('span', { class: 'label' }, `Seções que esta skill escreve (${f.sections.length})`),
+              h('span', { class: 'help' }, 'Na execução, a skill reescreve só estas seções do artefato. Sem nenhuma marcada no tipo da fase, ela revisa o artefato inteiro.'),
+              errors.sections ? h('span', { class: 'danger-text small' }, errors.sections) : null,
+              h('div', { class: 'col gap8 sections-pick' }, (S().catalog.artifactTypes || []).filter((t) => t.status !== 'deprecated').map((t) => h('details', { open: t.sections.some((x) => has.has(`${t.key}/${x.key}`)) },
+                h('summary', { class: 'small' }, `${t.name} `, h('span', { class: 'muted' }, `(${t.sections.filter((x) => has.has(`${t.key}/${x.key}`)).length}/${t.sections.length})`)),
+                h('div', { class: 'row wrap' }, t.sections.map((x) => h('label', { class: 'check small' },
+                  h('input', { type: 'checkbox', checked: has.has(`${t.key}/${x.key}`), onchange: (e) => toggle(`${t.key}/${x.key}`, e.target.checked) }), x.title)))))));
+          })() : null,
           h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { class: 'btn ghost', onclick: () => { ui.itemForm = null; go('catalog'); } }, 'Cancelar'), h('button', { class: 'btn', onclick: save }, 'Salvar no catálogo'))),
         h('div', { class: 'card col gap4' },
           h('span', { class: 'label' }, isAgent ? `Prévia: skills compatíveis (${preview.length})` : `Prévia: agentes que poderão usar (${preview.length})`),

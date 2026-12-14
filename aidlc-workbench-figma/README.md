@@ -1,8 +1,8 @@
 # AI-DLC Workbench v2 · design Figma (PoC 0.4.0)
 
 Extensão do VS Code para experimentar o workflow configurável do AI-DLC:
-- estágios com fases em paralelo, agentes e skills;
-- execução com progresso, aprovações, versões publicadas e migração de demandas;
+- estágios com fases em paralelo, agentes e skills com instruções reais;
+- execução **real** da fase no modelo do Copilot da máquina (agente e depois cada skill), com progresso, aprovações, versões publicadas e migração de demandas;
 - colaboração pelo **repositório Git** da squad;
 - Discovery como **conversa com o PO** no chat `@aidlc` do Copilot.
 
@@ -11,12 +11,15 @@ A 0.4.0 parte da 0.3.1 (pasta `../aidlc-workbench/`, que não foi alterada) e tr
 1. **Interface fiel ao Figma.** Segue estritamente o design system do arquivo "AI-DLC Workbench v2 — Telas" (página `00 Fundamentos & Componentes`).
 2. **Permissão por papel.** O papel executor e o papel aprovador de cada fase passam a definir quem pode agir nela.
 3. **Clone gerenciado.** O vínculo com o repositório da squad basta: a extensão mantém o próprio clone, e o dev abre no VS Code o repositório que quiser, normalmente o do código.
+4. **Agentes, skills e pipeline reais (planejamento 2.8).** Agentes e skills têm **instruções** (o prompt, até 100.000 caracteres; a descrição virou um resumo de até 2.000). Executar uma fase roda um pipeline no modelo do Copilot: o agente escreve o artefato e cada skill, na ordem do workflow, revisa o rascunho. Se falhar, a fase volta a pronta e o motivo aparece; não há mais queda silenciosa para o template.
 
-Implementa o planejamento `../AI-DLC_Workbench_v2_Planejamento.md` (versão 2.6). As regras citadas como RN-xx estão lá.
+5. **Tipos de artefato (planejamento 2.9).** A saída de cada fase segue um tipo do catálogo, com seções ordenadas. As skills declaram quais seções escrevem e só reescrevem essas; no fim, as seções obrigatórias são conferidas, com uma rodada de correção se faltar alguma.
+
+Implementa o planejamento `../AI-DLC_Workbench_v2_Planejamento.md` (versão 2.9). As regras citadas como RN-xx estão lá.
 
 **O que usa rede ou serviços:**
 - O `git` instalado (commit, push, pull e `ls-remote` no remoto da pasta aberta), com as credenciais que você já configurou.
-- O modelo do Copilot (`vscode.lm`), quando disponível.
+- O modelo do GitHub Copilot da máquina (`vscode.lm`), para executar as fases e conversar no Discovery. Na primeira execução o VS Code pede permissão para a extensão usar o Copilot.
 
 A extensão nunca pede nem guarda senha ou token. O Teams continua simulado no canal de saída e os dados de exemplo são fictícios.
 
@@ -43,7 +46,20 @@ Requisitos:
 - Git;
 - Node 18 ou superior, só para os testes e a prévia.
 
-O GitHub Copilot é opcional: sem ele, o Discovery usa o questionário e os artefatos usam o template. Não há dependências npm.
+O GitHub Copilot é necessário para executar fases de verdade. Sem ele, desligue a configuração `aidlcFig.copilotGeneration`: as fases voltam ao progresso simulado com template, e o Discovery usa o questionário. Não há dependências npm.
+
+**Executar uma fase com o Copilot:**
+- O pipeline é: agente (escreve o artefato) → cada skill, na ordem do workflow (revisa o rascunho). Cada passo é uma chamada ao modelo; o drill-down da fase mostra o progresso de cada um.
+- O que vai no prompt: as instruções do agente e da skill, a demanda, a orientação da fase, a conversa com o PO e os artefatos de entrada aprovados.
+- Modelo: o "modelo preferido" do agente; senão a configuração `aidlcFig.model` (ex.: `gpt-4.1`); senão o primeiro modelo do Copilot.
+- Cada passo aparece no canal de saída **AI-DLC · Execução**; o artefato guarda o modelo e os passos na proveniência.
+- Edite as instruções em **Catálogo**: itens de exemplo são somente leitura; use **Duplicar como local** e depois **Editar**.
+
+**Tipos de artefato (contrato da saída):**
+- **Catálogo → Tipos de artefato** lista os 8 tipos de exemplo e os locais. Cada tipo tem seções ordenadas (título, obrigatória, orientação). Crie um tipo local ou duplique um de exemplo.
+- No **editor de workflow**, cada fase escolhe o tipo: *Automático* (pela chave da fase), *Livre* (sem validação) ou um tipo do catálogo. O editor mostra as seções e qual skill escreve cada uma.
+- No formulário da **skill**, marque as seções que ela escreve (`tipo/seção`). Na execução, ela reescreve só essas seções; sem nenhuma no tipo da fase, revisa o artefato inteiro.
+- Depois do pipeline, as seções obrigatórias são conferidas; se faltar alguma, o modelo recebe um pedido de correção só para elas. O artefato mostra "N seções obrigatórias ok" ou "Faltam: …".
 
 - **Pelo VS Code:** abra esta pasta e pressione F5 ("Executar AI-DLC Workbench v2 · Figma"). Na janela *Extension Development Host*, o ícone **AI-DLC v2 · Figma** aparece na barra de atividades.
 - **Pelo terminal**, abrindo **qualquer pasta**, por exemplo o repositório do código. Se o comando `code` não estiver no PATH, use o caminho completo `".../Visual Studio Code.app/Contents/Resources/app/bin/code"`.
@@ -179,7 +195,8 @@ src/
   extension.js      host do VS Code: webviews, comandos, clone gerenciado, travas no editor, status bar, canal Teams simulado
   engine.js         autoridade do estado: fila, revisão (STALE_STATE), Git (pull/commit/push, 60 s, conflitos), simulador
   chat.js           participante @aidlc: /discovery, /status, /abrir, /editar (com checagem de papel)
-  copilot.js        geração de artefatos com vscode.lm
+  copilot.js        acesso ao modelo do Copilot (vscode.lm): escolha do modelo, streaming, permissões e erros legíveis
+  pipeline.js       execução real da fase: agente + skills em sequência, prompts e rastro dos passos
   git/repo.js       clone (sem prompt), validação, estrutura .aidlc/, leitura e gravação, recuperação com edições guardadas
   core/             regras puras, sem vscode ou DOM
     actions.js      despachante do protocolo, bloqueio SETUP_REQUIRED e checagem de papel
@@ -188,9 +205,11 @@ src/
     lifecycle.js    execução, aprovação, rejeição, pulo e fechamento de estágio
     collab.js       devolver fase, travas, novas versões editadas e conversa de discovery (RN-70..77)
     migration.js    pré-visualização e migração RN-51..53
-    catalog.js      catálogo e marketplace simulado RN-01..09
+    catalog.js      catálogo e marketplace simulado RN-01..09 (instruções até 100.000, modelo preferido)
+    instructions.js instruções de exemplo dos agentes e skills builtin
+    artifacts.js    tipos de artefato (RN-100..104): tipos e seções de exemplo, seções por skill, mescla e validação do Markdown
     workspace.js    onboarding e configurações RN-60..69
-    simulator.js    progresso por passo RN-56..57
+    simulator.js    progresso simulado RN-56..57 (só com o pipeline real desligado)
     fixture.js      dados fictícios (seção 4.2)
     viewmodel.js    dados derivados enviados às webviews (validações, migrações, permissões)
 media/
@@ -218,5 +237,6 @@ As webviews usam CSP estrita com nonce e não usam innerHTML. As fontes são car
 - **Clone gerenciado no VS Code real.** Testado com Git de verdade nos testes automáticos e na prévia, e com o repositório real da squad pelo `git` direto. O caminho de reserva, o login do GitHub pelo VS Code quando falta credencial, ainda não foi validado.
 - **Uma squad por máquina.** A extensão conhece um repositório de artefatos por perfil do VS Code. Ela também não liga a demanda ao repositório ou à branch do código.
 - **Commits diretos.** Cada ação vira um commit direto na branch atual; não há PR nem revisão de código das decisões.
-- **Chat e Copilot pouco testados.** O chat `@aidlc` e a geração pelo Copilot só foram testados com um vscode simulado e sem modelo. A conversa com o modelo real ainda precisa ser validada no VS Code.
+- **Chat e Copilot pouco testados.** O pipeline das fases foi testado com um modelo falso (ordem dos passos, encadeamento, falhas e progresso). Com o Copilot de verdade, ainda precisa ser validado no VS Code, assim como o chat `@aidlc`.
+- **Instruções no catalog.json.** As instruções ficam dentro de `.aidlc/catalog.json` no repositório, não em arquivos `.md` separados.
 - **Caracteres fora do latino.** Ficam na fonte do sistema (ex.: "→"), porque as fontes empacotadas são só o subconjunto latino.

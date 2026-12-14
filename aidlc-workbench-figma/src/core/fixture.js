@@ -319,6 +319,7 @@ function exampleSquad() {
 
 function buildFixture() {
   const catalog = buildCatalog();
+  require('./artifacts').ensureArtifactTypes(catalog);
   const workflows = buildWorkflows();
   return {
     schemaVersion: 2,

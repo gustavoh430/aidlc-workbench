@@ -1,12 +1,15 @@
 'use strict';
+const { instructionsOf } = require('./instructions');
+const { ensureArtifactTypes, typeForPhase, sectionsOf } = require('./artifacts');
 const { ActionError, uid, KEY_RE, s, len, throwIf, semverCmp, bumpPatch, addEvent, isStr } = require('./util');
 
-const KINDS = { agent: 'agents', skill: 'skills' };
-const LABEL = { agent: 'Agente', skill: 'Skill' };
+const KINDS = { agent: 'agents', skill: 'skills', artifactType: 'artifactTypes' };
+const LABEL = { agent: 'Agente', skill: 'Skill', artifactType: 'Tipo de artefato' };
 
 function listOf(state, kind) {
   const k = KINDS[kind];
   if (!k) throw new ActionError('VALIDATION', 'Tipo de item inválido.');
+  if (kind === 'artifactType') ensureArtifactTypes(state.catalog);
   return state.catalog[k];
 }
 
@@ -29,8 +32,11 @@ function isCompatible(agent, skill) {
 /** Onde um item é usado: versões publicadas de workflows não arquivados e rascunhos (RN-04). */
 function references(state, kind, id) {
   const out = [];
-  const uses = (stages) => stages.some((st) => st.phases.some((p) =>
-    kind === 'agent' ? p.agent && p.agent.id === id : p.skills.some((x) => x.id === id)));
+  const typeKey = kind === 'artifactType' ? ((state.catalog.artifactTypes || []).find((t) => t.id === id) || {}).key : null;
+  const uses = (stages) => stages.some((st) => st.phases.some((p) => {
+    if (kind === 'artifactType') { const t = typeForPhase(state.catalog, p); return !!t && t.key === typeKey; }
+    return kind === 'agent' ? p.agent && p.agent.id === id : p.skills.some((x) => x.id === id);
+  }));
   for (const wf of state.workflows) {
     if (wf.draft && uses(wf.draft.stages)) out.push(`${wf.name} (rascunho)`);
     if (wf.archived) continue;
@@ -48,7 +54,11 @@ function cleanTags(errs, field, value, label, required) {
   return tags;
 }
 
-/** Cria ou edita agente/skill local. Só metadados (RN-01, RN-03, RN-06). */
+const MAX_DESCRIPTION = 2000;       // resumo mostrado nos cards
+const MAX_INSTRUCTIONS = 100000;    // prompt do agente / corpo da skill (RN-06, revisada em D-19)
+const MODEL_RE = /^[\w.:-]{1,60}$/;
+
+/** Cria ou edita agente/skill local: metadados e instruções enviadas ao modelo (RN-01, RN-03, RN-06). */
 function saveItem(state, kind, data, ctx) {
   const list = listOf(state, kind);
   const d = data || {};
@@ -62,21 +72,28 @@ function saveItem(state, kind, data, ctx) {
   if (!KEY_RE.test(key) || key.length < 3 || key.length > 48) errs.key = 'Chave em kebab-case, de 3 a 48 caracteres (ex.: checklist-pix).';
   else if (list.some((x) => x.key === key && x.id !== d.id)) errs.key = 'Já existe um item com esta chave no catálogo.';
   const name = len(errs, 'name', d.name, 2, 60, 'Nome');
-  const description = len(errs, 'description', d.description, 0, 300, 'Descrição');
+  const description = len(errs, 'description', d.description, 0, MAX_DESCRIPTION, 'Descrição');
+  const instructions = typeof d.instructions === 'string' ? d.instructions.replace(/\r\n/g, '\n').trim() : '';
+  if (instructions.length > MAX_INSTRUCTIONS) errs.instructions = `Instruções com no máximo ${MAX_INSTRUCTIONS.toLocaleString('pt-BR')} caracteres.`;
   const item = existing || { id: uid(), origin: 'local', version: '0.1.0', status: 'active' };
   if (kind === 'agent') {
     const tags = cleanTags(errs, 'compatibleSkillTags', d.compatibleSkillTags, 'tag', true);
     const roleKeys = Array.isArray(d.suggestedRoleKeys) ? d.suggestedRoleKeys.filter(isStr) : [];
     const known = new Set(state.workspace.roles.map((r) => r.key));
     if (roleKeys.some((r) => !known.has(r))) errs.suggestedRoleKeys = 'Papel desconhecido.';
+    const model = s(d.model);
+    if (model && !MODEL_RE.test(model)) errs.model = 'Use o identificador da família do modelo (ex.: gpt-4.1, claude-sonnet-4).';
     throwIf(errs, 'Revise os campos destacados.');
-    Object.assign(item, { key, name, description, compatibleSkillTags: tags, suggestedRoleKeys: roleKeys });
+    Object.assign(item, { key, name, description, instructions, model, compatibleSkillTags: tags, suggestedRoleKeys: roleKeys });
   } else {
     const tags = cleanTags(errs, 'tags', d.tags, 'tag', true);
     const inputs = cleanList(errs, 'inputs', d.inputs);
     const outputs = cleanList(errs, 'outputs', d.outputs);
     throwIf(errs, 'Revise os campos destacados.');
-    Object.assign(item, { key, name, description, tags, inputs, outputs });
+    const secs = Array.isArray(d.sections) ? [...new Set(d.sections.filter(isStr).map((x) => x.trim()))] : [];
+    if (secs.length > 60 || secs.some((x) => !/^[a-z0-9-]{1,48}\/[a-z0-9-]{1,80}$/.test(x))) errs.sections = 'Seções inválidas: use tipo/seção.';
+    throwIf(errs, 'Revise os campos destacados.');
+    Object.assign(item, { key, name, description, instructions, tags, inputs, outputs, sections: secs });
   }
   if (existing) item.version = bumpPatch(item.version);
   else list.push(item);
@@ -116,6 +133,8 @@ function duplicateAsLocal(state, kind, id, ctx) {
   let key = `${src.key}-local`.slice(0, 48);
   for (let n = 2; list.some((x) => x.key === key); n++) key = `${src.key}-local-${n}`.slice(0, 48);
   const copy = JSON.parse(JSON.stringify(src));
+  if (kind !== 'artifactType') copy.instructions = instructionsOf(kind, src); // a cópia local leva as instruções efetivas
+  if (kind === 'skill') copy.sections = sectionsOf(src).slice();
   Object.assign(copy, { id: uid(), key, name: `${src.name} (local)`.slice(0, 60), version: '0.1.0', origin: 'local', status: 'active' });
   delete copy.source;
   list.push(copy);

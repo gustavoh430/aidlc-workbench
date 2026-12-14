@@ -9,6 +9,7 @@ const ws = require('./workspace');
 const { buildFixture } = require('./fixture');
 const co = require('./collab');
 const perm = require('./permissions');
+const artifacts = require('./artifacts');
 
 const OPEN_WHEN_PENDING = new Set(['ready', 'setup.save', 'setup.fillExample', 'setup.complete', 'reset']);
 /** Ações que não vão para o Git: rascunhos são locais, leituras não mudam nada (RN-80). */
@@ -24,7 +25,7 @@ const P = (payload, key) => {
 };
 const kindOf = (payload) => {
   const k = payload && payload.kind;
-  if (k !== 'agent' && k !== 'skill') throw new ActionError('VALIDATION', 'Tipo de item inválido.');
+  if (k !== 'agent' && k !== 'skill' && k !== 'artifactType') throw new ActionError('VALIDATION', 'Tipo de item inválido.');
   return k;
 };
 
@@ -82,6 +83,7 @@ const HANDLERS = {
 
   'agent.save': (s, p, c) => ({ itemId: catalog.saveItem(s, 'agent', p, c).id }),
   'skill.save': (s, p, c) => ({ itemId: catalog.saveItem(s, 'skill', p, c).id }),
+  'artifactType.save': (s, p, c) => ({ itemId: artifacts.saveArtifactType(s, p, c).id }),
   'item.deprecate': (s, p, c) => { catalog.toggleDeprecated(s, kindOf(p), P(p, 'id'), c); return {}; },
   'item.remove': (s, p, c) => { catalog.removeItem(s, kindOf(p), P(p, 'id'), c); return {}; },
   'item.duplicateAsLocal': (s, p, c) => ({ itemId: catalog.duplicateAsLocal(s, kindOf(p), P(p, 'id'), c).id }),

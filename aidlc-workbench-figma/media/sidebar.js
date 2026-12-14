@@ -399,7 +399,7 @@
     const connected = App.view.repo && App.view.repo.connected;
     const isLatest = inst.artifacts[inst.artifacts.length - 1].id === art.id;
     const origin = art.provenance.edited ? `Editado por ${art.provenance.editedBy}${art.provenance.via === 'copilot' ? ' com o Copilot' : ' no editor'}`
-      : art.provenance.model === 'copilot' ? 'Gerado pelo modelo do Copilot' : 'Simulado (template, sem modelo)';
+      : art.provenance.model === 'copilot' ? `Gerado pelo Copilot${art.provenance.modelName ? ` (${art.provenance.modelName})` : ''}${art.provenance.pipeline ? ` · ${art.provenance.pipeline.length} passo(s): ${art.provenance.pipeline.map((p) => p.name).join(' → ')}` : ''}` : 'Simulado (template, sem modelo)';
     const f = ui.forms.reject || (ui.forms.reject = { note: '' });
     const stateBadge = { draft: h('span', { class: 'badge warn' }, 'Rascunho'), approved: h('span', { class: 'badge ok' }, 'Aprovado'), rejected: h('span', { class: 'badge danger' }, 'Rejeitado'),
       superseded: h('span', { class: 'badge outline' }, 'Substituído'), returned: h('span', { class: 'badge warn' }, 'Devolvido') };
@@ -411,7 +411,11 @@
         h('span', { class: 'muted' }, 'Agente'), h('span', {}, art.provenance.agent),
         h('span', { class: 'muted' }, 'Skills'), h('span', {}, art.provenance.skills.join(' → ') || '—'),
         h('span', { class: 'muted' }, 'Workflow'), h('span', {}, `v${art.provenance.workflowVersion} · ${art.provenance.phaseKey}`),
-        h('span', { class: 'muted' }, 'Origem'), h('span', {}, origin)),
+        h('span', { class: 'muted' }, 'Origem'), h('span', {}, origin),
+        art.provenance.validation ? h('span', { class: 'muted' }, 'Tipo') : null,
+        art.provenance.validation ? h('span', {}, `${art.provenance.validation.typeName} · `, art.provenance.validation.ok
+          ? h('span', { class: 'badge ok' }, `${art.provenance.validation.checked} seções obrigatórias ok`)
+          : h('span', { class: 'badge warn', title: 'O pipeline tentou corrigir uma vez. Revise antes de aprovar.' }, `Faltam: ${art.provenance.validation.missing.join(', ')}`)) : null),
       h('pre', { class: 'artifact', tabindex: '0', 'aria-label': 'Conteúdo do artefato' }, art.content),
       h('div', { class: 'row gap4' },
         h('button', { class: 'btn ghost', onclick: () => act('artifact.open', { demandId: d.id, artifactId: art.id }) }, icon('ext', 12), connected && isLatest ? 'Abrir arquivo' : 'Abrir no editor (não salvo)'),

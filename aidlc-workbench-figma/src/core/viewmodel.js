@@ -5,6 +5,8 @@ const catalog = require('./catalog');
 const { previewMigration } = require('./migration');
 const { checklist } = require('./workspace');
 const { permissionsView } = require('./permissions');
+const { instructionsOf } = require('./instructions');
+const artifacts = require('./artifacts');
 
 function buildView(state, listings) {
   const pending = !state.workspace.setupCompletedAt;
@@ -32,8 +34,17 @@ function buildView(state, listings) {
       try { view.migrations[d.id] = previewMigration(state, d, last.number); } catch (e) { /* versão ausente: sem banner */ }
     }
   }
+  // Instruções efetivas (as do item ou as de exemplo, pela chave): mostradas no detalhe do catálogo.
+  view.instructions = {};
+  for (const a of state.catalog.agents) view.instructions[a.id] = instructionsOf('agent', a);
+  for (const x of state.catalog.skills) view.instructions[x.id] = instructionsOf('skill', x);
   for (const a of state.catalog.agents) view.usage[a.id] = catalog.references(state, 'agent', a.id);
   for (const x of state.catalog.skills) view.usage[x.id] = catalog.references(state, 'skill', x.id);
+  // 2.9: tipos de artefato — uso, seções de cada skill e tipo automático por chave de fase
+  for (const t of state.catalog.artifactTypes || []) view.usage[t.id] = catalog.references(state, 'artifactType', t.id);
+  view.skillSections = {};
+  for (const x of state.catalog.skills) view.skillSections[x.id] = artifacts.sectionsOf(x);
+  view.autoTypes = artifacts.PHASE_TYPE;
   view.updates = catalog.updatesAvailable(state.catalog, listings);
   view.permissions = permissionsView(state);
   return view;

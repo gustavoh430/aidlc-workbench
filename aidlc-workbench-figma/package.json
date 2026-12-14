@@ -182,7 +182,12 @@
         "aidlcFig.copilotGeneration": {
           "type": "boolean",
           "default": true,
-          "description": "Gerar o conteúdo dos artefatos com o modelo do Copilot (vscode.lm). Desligado ou indisponível: usa o template simulado."
+          "description": "Executar as fases de verdade: o agente e cada skill da fase rodam em sequência no modelo do Copilot (vscode.lm), com as instruções cadastradas no catálogo. Desligado: progresso simulado e template."
+        },
+        "aidlcFig.model": {
+          "type": "string",
+          "default": "",
+          "description": "Família do modelo do Copilot usada nas fases (ex.: gpt-4.1, claude-sonnet-4). Vazio: o primeiro modelo do Copilot disponível. O campo \"Modelo preferido\" do agente tem prioridade."
         }
       }
     }
