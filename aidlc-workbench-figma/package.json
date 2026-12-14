@@ -2,7 +2,7 @@
   "name": "aidlc-workbench-figma",
   "displayName": "AI-DLC Workbench v2 · design Figma (PoC)",
   "description": "Versão da PoC com a interface seguindo estritamente o design system do Figma (tokens, tipografia, componentes e ícones). AI-DLC com workflow configurável. Estado e artefatos versionados no repositório Git da squad; discovery conversacional com o PO via chat @aidlc (Copilot).",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "aidlc-local",
   "license": "UNLICENSED",
   "private": true,

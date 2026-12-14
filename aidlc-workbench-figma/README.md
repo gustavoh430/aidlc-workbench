@@ -1,4 +1,4 @@
-# AI-DLC Workbench v2 · design Figma (PoC 0.4.0)
+# AI-DLC Workbench v2 · design Figma (PoC 0.5.0)
 
 Extensão do VS Code para experimentar o workflow configurável do AI-DLC:
 - estágios com fases em paralelo, agentes e skills com instruções reais;
@@ -6,7 +6,7 @@ Extensão do VS Code para experimentar o workflow configurável do AI-DLC:
 - colaboração pelo **repositório Git** da squad;
 - Discovery como **conversa com o PO** no chat `@aidlc` do Copilot.
 
-A 0.4.0 parte da 0.3.1 (pasta `../aidlc-workbench/`, que não foi alterada) e traz três mudanças:
+A v2 parte da 0.3.1 (pasta `../aidlc-workbench/`, que não foi alterada). A 0.4.0 trouxe as mudanças 1 a 3; a 0.5.0, as mudanças 4 e 5:
 
 1. **Interface fiel ao Figma.** Segue estritamente o design system do arquivo "AI-DLC Workbench v2 — Telas" (página `00 Fundamentos & Componentes`).
 2. **Permissão por papel.** O papel executor e o papel aprovador de cada fase passam a definir quem pode agir nela.
@@ -83,7 +83,7 @@ O GitHub Copilot é necessário para executar fases de verdade. Sem ele, desligu
   npm run package
   ```
   ```bash
-  code --install-extension dist/aidlc-workbench-figma-0.4.0.vsix
+  code --install-extension dist/aidlc-workbench-figma-0.5.0.vsix
   ```
   Ou, no VS Code: Extensões → menu `…` → **Install from VSIX…**. O pacote leva só `src/`, `media/`, `package.json` e o README; testes e prévia ficam de fora. Com a v1 instalada, desative uma das duas, porque o chat `@aidlc` tem o mesmo nome.
 - **Testes do núcleo e da integração com Git** (RN-xx):

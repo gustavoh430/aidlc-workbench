@@ -5,7 +5,7 @@ Base: `PLANEJAMENTO_EXTENSAO_VSCODE_AI_DLC.md` v1.0. Este documento substitui a 
 
 > Status: **refinamento em andamento, com duas PoCs experimentais** para validar as ideias antes da versão final:
 > - `aidlc-workbench/` (v0.3.1): interface com as cores do tema do VS Code (`--vscode-*`). Congelada como referência.
-> - `aidlc-workbench-figma/` (v0.4.0): mesma base, com a interface seguindo estritamente o design system do Figma (seção 8), a **permissão por papel** (seção 5.8) e o **clone gerenciado** do repositório da squad (2.7, RN-92..95). IDs próprios (`aidlcFig.*`), instala ao lado da 0.3.1.
+> - `aidlc-workbench-figma/` (v0.5.0; a 0.5.0 traz o pipeline real e os tipos de artefato, planejamento 2.8 e 2.9): mesma base, com a interface seguindo estritamente o design system do Figma (seção 8), a **permissão por papel** (seção 5.8) e o **clone gerenciado** do repositório da squad (2.7, RN-92..95). IDs próprios (`aidlcFig.*`), instala ao lado da 0.3.1.
 >
 > Figma: Telas da sidebar da 2.5 (05, 06, 11, 12, 15–17, 19) já estão no Figma; as telas de painel 22 e 29 e os fluxos novos do FigJam (seção 7.6) estão especificados aqui e aguardam a próxima rodada no Figma (o limite de chamadas do plano Figma atual foi atingido). A renumeração, a página única de telas e essas duas telas são aplicadas pelo plugin local em `figma-plugin/`.
 
